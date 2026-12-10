@@ -111,10 +111,7 @@ def test_bids_filters_init(execution):
 
 def test_bids_filters_toml_round_trip(execution, tmp_path):
     """Filters read by the parser, written to ``config.toml``, keep their types."""
-    try:
-        import tomllib
-    except ImportError:  # Python < 3.11
-        import tomli as tomllib
+    import tomllib
 
     execution.bids_filters = _parsed_filters(tmp_path)
     _check_filters(execution.bids_filters)

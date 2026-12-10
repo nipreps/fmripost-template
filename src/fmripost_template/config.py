@@ -713,10 +713,7 @@ def load(filename, skip=None, init=True):
     """
     # TOML 1.0 (unlike the ``toml`` package's reader) allows arrays of mixed types,
     # such as BIDS filters mixing values and serialized ``Query`` members
-    try:
-        from tomllib import loads
-    except ImportError:  # Python < 3.11
-        from tomli import loads
+    from tomllib import loads
 
     skip = skip or {}
 
