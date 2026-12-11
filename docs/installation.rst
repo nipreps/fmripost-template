@@ -24,19 +24,19 @@ or `Singularity <https://www.nipreps.org/apps/singularity/>`__ subsections.
 External Dependencies
 =====================
 
-*fMRIPost-template* is written using Python 3.11 (or above), and is based on
+*fMRIPost-template* is written using Python 3.13 (or above), and is based on
 nipype_.
 
-*fMRIPost-template* requires some other neuroimaging software tools that are
-not handled by the Python's packaging system (PyPi):
+*fMRIPost-template* requires some other software tools that are
+not handled by the Python's packaging system (PyPI):
 
-- FSL_ (version 6.0.7.7)
-- ANTs_ (version 2.5.1)
-- AFNI_ (version 24.0.05)
-- `C3D <https://sourceforge.net/projects/c3d/>`_ (version 1.4.0)
-- FreeSurfer_ (version 7.3.2)
-- `bids-validator <https://github.com/bids-standard/bids-validator>`_ (version 1.14.0)
-- `connectome-workbench <https://www.humanconnectome.org/software/connectome-workbench>`_ (version 1.5.0)
+- AFNI_ (``3dTshift``, for slice-timing correction of the raw BOLD series)
+- `bids-validator <https://github.com/bids-standard/bids-validator>`_ (version 1.14.10)
+- `svgo <https://github.com/svg/svgo>`_ (version 3), pandoc, and graphviz, for the reports
+
+The development environments in ``pyproject.toml`` (managed with `pixi <https://pixi.sh>`__
+and locked in ``pixi.lock``) install everything except AFNI,
+which the Docker image downloads.
 
 
 ***********************************************
