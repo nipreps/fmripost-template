@@ -579,10 +579,19 @@ del _oc_policy
 class workflow(_Config):
     """Configure the particular execution graph of this workflow."""
 
-    ignore = None
-    """Ignore particular steps for *fMRIPost-template*."""
+    err_on_warn = False
+    """Raise an error, instead of a warning, when the pipeline's checks of its inputs
+    or outputs fail."""
+    force = []
+    """Force selected processing choices: ``resample`` (generate every output from the
+    raw BOLD series, even those fMRIPrep wrote), ``slicetiming`` or ``fmap-jacobian``
+    (apply them whatever fMRIPrep's records say)."""
+    ignore = []
+    """Ignore selected aspects of the input dataset: ``slicetiming`` or
+    ``fmap-jacobian`` (do not apply them, whatever fMRIPrep's records say)."""
     cifti_output = None
-    """Generate HCP Grayordinates, accepts either ``'91k'`` (default) or ``'170k'``."""
+    """Process fMRIPrep's CIFTI dense time series at ``'91k'`` or ``'170k'``
+    grayordinates."""
     dummy_scans = None
     """Set a number of initial scans to be considered nonsteady states."""
     slice_time_ref = 0.5
@@ -767,27 +776,23 @@ def init_spaces(checkpoint=True):
     """Initialize the :attr:`~workflow.spaces` setting."""
     from niworkflows.utils.spaces import Reference, SpatialReferences
 
-    spaces = execution.output_spaces or SpatialReferences()
-    if not isinstance(spaces, SpatialReferences):
+    from fmripost_template.utils.processing import DEFAULT_OUTPUT_SPACES
+
+    # Without --output-spaces, write outputs in the default spaces. An empty
+    # --output-spaces (already checkpointed by OutputReferencesAction) means no outputs.
+    spaces = execution.output_spaces
+    if spaces is None:
         spaces = SpatialReferences(
-            [ref for s in spaces.split(' ') for ref in Reference.from_string(s)]
+            [Reference(space, dict(spec)) for space, spec in DEFAULT_OUTPUT_SPACES]
+        )
+    elif not isinstance(spaces, SpatialReferences):
+        spaces = SpatialReferences(
+            [ref for s in spaces.split(' ') if s for ref in Reference.from_string(s)]
         )
 
+    # The cached references are the output spaces (see utils.planning.get_output_spaces)
     if checkpoint and not spaces.is_cached():
         spaces.checkpoint()
-
-    # Add the default standard space if not already present (required by several sub-workflows)
-    if 'MNI152NLin6Asym' not in spaces.get_spaces(nonstandard=False, dim=(3,)):
-        spaces.add(Reference('MNI152NLin6Asym', {}))
-
-    # Ensure user-defined spatial references for outputs are correctly parsed.
-    # Certain options require normalization to a space not explicitly defined by users.
-    # These spaces will not be included in the final outputs.
-    cifti_output = workflow.cifti_output
-    if cifti_output:
-        # CIFTI grayordinates to corresponding FSL-MNI resolutions.
-        vol_res = '2' if cifti_output == '91k' else '1'
-        spaces.add(Reference('MNI152NLin6Asym', {'res': vol_res}))
 
     # Make the SpatialReferences object available
     workflow.spaces = spaces

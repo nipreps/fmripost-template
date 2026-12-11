@@ -37,10 +37,15 @@ from fmripost_template.data import load as load_data
 def _write_skeleton(root):
     """Write a minimal fMRIPrep derivatives dataset with one BOLD run of sub-01.
 
+    The run's preprocessed BOLD series and brain mask are in the space the pipeline
+    runs in (:data:`~fmripost_template.utils.processing.PROCESSING_SPACE`).
     The BOLD series is a tiny image: building the workflows reads its header only.
     """
     import nibabel as nb
     import numpy as np
+
+    from fmripost_template.utils.planning import output_entities
+    from fmripost_template.utils.processing import PROCESSING_SPACE
 
     root = Path(root)
     (root / 'dataset_description.json').write_text(
@@ -55,7 +60,10 @@ def _write_skeleton(root):
     )
     func_dir = root / 'sub-01' / 'func'
     func_dir.mkdir(parents=True)
-    stem = 'sub-01_task-rest_space-MNI152NLin6Asym_res-2_desc-preproc_bold'
+    space_entities = ''.join(
+        f'_{key}-{value}' for key, value in output_entities(*PROCESSING_SPACE).items()
+    )
+    stem = f'sub-01_task-rest{space_entities}_desc-preproc_bold'
     bold = nb.Nifti1Image(np.zeros((2, 2, 2, 10), dtype=np.int16), np.diag([2, 2, 2, 1]))
     bold.header.set_xyzt_units('mm', 'sec')
     bold.header['pixdim'][4] = 2.0

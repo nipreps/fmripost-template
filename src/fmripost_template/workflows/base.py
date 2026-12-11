@@ -30,9 +30,7 @@ fMRIPost-template workflows
 
 """
 
-import os
 import sys
-from collections import defaultdict
 from copy import deepcopy
 
 import yaml
@@ -40,7 +38,15 @@ from nipype.pipeline import engine as pe
 from packaging.version import Version
 
 from fmripost_template import config
-from fmripost_template.utils.utils import _get_wf_name, update_dict
+from fmripost_template.utils.utils import _get_wf_name
+from fmripost_template.workflows.runs import (
+    bold_filters,
+    clean_datasinks,
+    collect_bold_files,
+    get_nss,
+)
+
+__all__ = ['bold_filters', 'clean_datasinks', 'collect_bold_files', 'get_nss']
 
 
 def init_fmripost_template_wf():
@@ -116,7 +122,7 @@ def init_single_subject_wf(subject_id: str):
 
     from fmripost_template.interfaces.bids import DerivativesDataSink
     from fmripost_template.interfaces.reportlets import AboutSummary, SubjectSummary
-    from fmripost_template.utils.bids import drop_echo
+    from fmripost_template.utils.collect import drop_echo
 
     spaces = config.workflow.spaces
 
@@ -146,10 +152,10 @@ It is released under the
 ### References
 
 """
-    subject_data = collect_bold_files(subject_id)
+    bold_files = collect_bold_files(subject_id)
 
     # Make sure we always go through these two checks
-    if not subject_data['bold']:
+    if not bold_files:
         task_id = config.execution.task_id
         raise RuntimeError(
             f'No BOLD images found for participant {subject_id} and '
@@ -159,21 +165,21 @@ It is released under the
         )
 
     config.loggers.workflow.info(
-        f'Collected subject data:\n{yaml.dump(subject_data, default_flow_style=False, indent=4)}',
+        f'Collected BOLD runs:\n{yaml.dump(bold_files, default_flow_style=False, indent=4)}',
     )
 
     bids_info = pe.Node(
         BIDSInfo(
             bids_dir=config.execution.bids_dir,
             bids_validate=False,
-            in_file=subject_data['bold'][0],
+            in_file=bold_files[0],
         ),
         name='bids_info',
     )
 
     summary = pe.Node(
         SubjectSummary(
-            bold=subject_data['bold'],
+            bold=bold_files,
             std_spaces=spaces.get_spaces(nonstandard=False),
             nstd_spaces=spaces.get_spaces(standard=False),
         ),
@@ -190,7 +196,7 @@ It is released under the
 
     ds_report_summary = pe.Node(
         DerivativesDataSink(
-            source_file=drop_echo(subject_data['bold'][0]),
+            source_file=drop_echo(bold_files[0]),
             base_directory=config.execution.output_dir,
             desc='summary',
             datatype='figures',
@@ -202,7 +208,7 @@ It is released under the
 
     ds_report_about = pe.Node(
         DerivativesDataSink(
-            source_file=drop_echo(subject_data['bold'][0]),
+            source_file=drop_echo(bold_files[0]),
             base_directory=config.execution.output_dir,
             desc='about',
             datatype='figures',
@@ -217,232 +223,96 @@ It is released under the
     func_pre_desc = f"""
 Functional data postprocessing
 
-: For each of the {len(subject_data['bold'])} BOLD runs found per subject
+: For each of the {len(bold_files)} BOLD runs found per subject
 (across all tasks and sessions), the following postprocessing was performed.
 """
     workflow.__desc__ += func_pre_desc
 
-    for bold_file in subject_data['bold']:
+    for bold_file in bold_files:
         single_run_wf = init_single_run_wf(bold_file)
         workflow.add_nodes([single_run_wf])
 
     return clean_datasinks(workflow)
 
 
-def bold_filters(subject_id: str) -> dict:
-    """Build the BIDS filters that select a subject's BOLD runs.
-
-    ``--bids-filter-file`` filters are combined with the subject and, when given,
-    ``--task-id``. If both set the task, ``--task-id`` wins, so the command line
-    can narrow a shared filter file without editing it.
-    The filters in the configuration are not modified.
-    """
-    filters = {**(config.execution.bids_filters or {}), 'subject': subject_id}
-    task_id = config.execution.task_id
-    if task_id:
-        if filters.get('task') not in (None, task_id):
-            config.loggers.workflow.warning(
-                f'--task-id {task_id!r} overrides the task filter in --bids-filter-file '
-                f'({filters["task"]!r}).'
-            )
-
-        filters['task'] = task_id
-
-    return filters
-
-
-def collect_bold_files(subject_id: str) -> dict:
-    """Collect the BOLD runs of a subject to postprocess.
-
-    In raw+derivatives mode (``--derivatives``), there is one run per raw BOLD series,
-    and a multi-echo run is listed once, by its first echo
-    (see :func:`~fmripost_template.utils.bids.first_echoes`).
-    In derivatives-only mode, there is one run per preprocessed BOLD series in
-    MNI152NLin6Asym space. Both are restricted by :func:`bold_filters`.
-
-    Returns the collected data, with the list of BOLD runs under the ``'bold'`` key.
-    """
-    from bids.utils import listify
-
-    from fmripost_template.utils.bids import collect_derivatives, first_echoes
-
-    filters = bold_filters(subject_id)
-
-    if config.execution.derivatives:
-        config.loggers.workflow.info('Raw+derivatives workflow mode enabled')
-        subject_data = collect_derivatives(
-            raw_dataset=config.execution.layout,
-            derivatives_dataset=None,
-            entities=filters,
-            fieldmap_id=None,
-            allow_multiple=True,
-            spaces=None,
-        )
-        subject_data['bold'] = first_echoes(listify(subject_data['bold_raw']))
-        return subject_data
-
-    config.loggers.workflow.info('Derivatives-only workflow mode enabled')
-    subject_data = collect_derivatives(
-        raw_dataset=None,
-        derivatives_dataset=config.execution.layout,
-        entities=filters,
-        fieldmap_id=None,
-        allow_multiple=True,
-        spaces=None,
-    )
-    # Patch standard-space BOLD files into 'bold' key
-    subject_data['bold'] = listify(subject_data['bold_mni152nlin6asym'])
-    return subject_data
-
-
 def init_single_run_wf(bold_file):
-    """Set up a single-run workflow for fMRIPost-template."""
+    """Set up a single-run workflow for fMRIPost-template.
+
+    The run's inputs are collected from the fMRIPrep derivatives with *nipost*
+    (:func:`~fmripost_template.utils.collect.collect_run`). Each output space, and the
+    space fMRIPost-template runs in, is planned
+    (:func:`~fmripost_template.utils.planning.plan_run`): fMRIPrep's preprocessed BOLD
+    series is collected when it wrote one, or else it is generated from the raw BOLD
+    series, replaying fMRIPrep's processing with *nipost*.
+
+    For a multi-echo run in raw+derivatives mode, ``bold_file`` is the raw first echo.
+    """
     from niworkflows.engine.workflows import LiterateWorkflow as Workflow
 
-    from fmripost_template.utils.bids import (
-        check_output_spaces,
-        collect_derivatives,
-        drop_echo,
-        run_entities,
+    from fmripost_template.utils.collect import collect_run, drop_echo, run_echoes
+    from fmripost_template.utils.planning import get_output_spaces, plan_run
+    from fmripost_template.workflows.runs import (
+        fmriprep_dirs,
+        init_space_buffers,
+        log_run_inputs,
     )
 
-    spaces = config.workflow.spaces
+    output_spaces = get_output_spaces(config.workflow.spaces)
+    has_raw_bold = bool(config.execution.derivatives)
 
     # Outputs of a multi-echo run describe fMRIPrep's combined series, which has no echo
     name_source = drop_echo(bold_file)
+    multi_echo = has_raw_bold and len(run_echoes(bold_file)) > 1
 
     workflow = Workflow(name=_get_wf_name(name_source, 'single_run'))
     workflow.__desc__ = ''
 
-    # Only the entities that identify the run, so neither entities of other runs
-    # nor those of this file (e.g., space-MNI152NLin6Asym) leak into derivative queries
-    entities = run_entities(bold_file)
-
-    functional_cache = defaultdict(list, {})
-    if config.execution.derivatives:
-        # Collect native-space derivatives and transforms
-        functional_cache = collect_derivatives(
-            raw_dataset=config.execution.layout,
-            derivatives_dataset=None,
-            entities=entities,
-            fieldmap_id=None,
-            allow_multiple=False,
-            spaces=None,
-        )
-        for deriv_dir in config.execution.derivatives.values():
-            functional_cache = update_dict(
-                functional_cache,
-                collect_derivatives(
-                    raw_dataset=None,
-                    derivatives_dataset=deriv_dir,
-                    entities=entities,
-                    fieldmap_id=None,
-                    allow_multiple=False,
-                    spaces=spaces,
-                ),
-            )
-
-        if not functional_cache['bold_confounds']:
-            if config.workflow.dummy_scans is None:
-                raise ValueError(
-                    'No confounds detected. '
-                    'Automatical dummy scan detection cannot be performed. '
-                    'Please set the `--dummy-scans` flag explicitly.'
-                )
-
-            # TODO: Calculate motion parameters from motion correction transform
-            raise ValueError('No confounds detected.')
-
-    else:
-        # Collect MNI152NLin6Asym:res-2 derivatives
-        # Only derivatives dataset was passed in, so we expected standard-space derivatives
-        functional_cache.update(
-            collect_derivatives(
-                raw_dataset=None,
-                derivatives_dataset=config.execution.layout,
-                entities=entities,
-                fieldmap_id=None,
-                allow_multiple=False,
-                spaces=spaces,
-            ),
-        )
-
-    if spaces is not None:
-        check_output_spaces(functional_cache, spaces)
-
-    config.loggers.workflow.info(
-        (
-            f'Collected run data for {os.path.basename(bold_file)}:\n'
-            f'{yaml.dump(functional_cache, default_flow_style=False, indent=4)}'
-        ),
+    bold_metadata = config.execution.layout.get_metadata(bold_file)
+    datasets = fmriprep_dirs()
+    run_inputs = collect_run(
+        bold_file,
+        fmriprep_dirs=datasets,
+        references=output_spaces,
+        cifti_density=config.workflow.cifti_output or None,
+        filters=config.execution.bids_filters,
     )
+    log_run_inputs(run_inputs)
 
     if config.workflow.dummy_scans is not None:
         skip_vols = config.workflow.dummy_scans
+    elif run_inputs.confounds:
+        skip_vols = get_nss(run_inputs.confounds)
     else:
-        if not functional_cache['bold_confounds']:
-            raise ValueError(
-                'No confounds detected. '
-                'Automatical dummy scan detection cannot be performed. '
-                'Please set the `--dummy-scans` flag explicitly.'
-            )
-        skip_vols = get_nss(functional_cache['bold_confounds'])
+        raise ValueError(
+            f'fMRIPrep wrote no confounds for {bold_file}, so the number of '
+            'non-steady-state volumes cannot be detected. Set --dummy-scans.'
+        )
 
-    print(skip_vols)  # just to circumvent flake8 warning
+    config.loggers.workflow.info(f'Non-steady-state volumes of {name_source}: {skip_vols}')
 
-    # Fill in datasinks seen so far
-    for node in workflow.list_node_names():
-        if node.split('.')[-1].startswith('ds_'):
-            workflow.get_node(node).inputs.base_directory = config.execution.output_dir
-            workflow.get_node(node).inputs.source_file = name_source
+    # For every output space and the processing space, collect fMRIPrep's BOLD series,
+    # or generate it from the raw data
+    plan = plan_run(
+        run_inputs,
+        output_spaces,
+        has_raw_bold=has_raw_bold,
+        multi_echo=multi_echo,
+        force_resample='resample' in (config.workflow.force or ()),
+    )
+    buffers, _ = init_space_buffers(
+        workflow,
+        plan=plan,
+        bold_file=bold_file,
+        metadata=bold_metadata,
+        run_inputs=run_inputs,
+        fmriprep_dirs=datasets,
+        omp_nthreads=config.nipype.omp_nthreads,
+    )
 
-    return workflow
+    # A pipeline adds its processing here: it runs on buffers[plan.processing.key], and
+    # its outputs are written in each space of plan.outputs (buffers[space_plan.key]).
+    # The CIFTI dense time series, when requested with --cifti-output, is
+    # run_inputs.cifti: it is only collected, never generated.
+    del buffers
 
-
-def _prefix(subid):
-    return subid if subid.startswith('sub-') else f'sub-{subid}'
-
-
-def clean_datasinks(workflow: pe.Workflow) -> pe.Workflow:
-    """Overwrite ``out_path_base`` of DataSinks."""
-    for node in workflow.list_node_names():
-        if node.split('.')[-1].startswith('ds_'):
-            workflow.get_node(node).interface.out_path_base = ''
-    return workflow
-
-
-def get_nss(confounds_file):
-    """Get number of non-steady state volumes.
-
-    Parameters
-    ----------
-    confounds_file : :obj:`str`
-        Path to the confounds file.
-
-    Returns
-    -------
-    :obj:`int`
-        Number of non-steady state volumes.
-
-    Notes
-    -----
-    This function assumes that all non-steady state volumes are contiguous,
-    and that the non-steady state outlier columns are named `non_steady_state_outlier*`.
-    """
-    import numpy as np
-    import pandas as pd
-
-    df = pd.read_table(confounds_file)
-
-    nss_cols = [c for c in df.columns if c.startswith('non_steady_state_outlier')]
-
-    dummy_scans = 0
-    if nss_cols:
-        initial_volumes_df = df[nss_cols]
-        dummy_scans = np.any(initial_volumes_df.to_numpy(), axis=1)
-        dummy_scans = np.where(dummy_scans)[0]
-
-        # reasonably assumes all NSS volumes are contiguous
-        dummy_scans = int(dummy_scans[-1] + 1)
-
-    return dummy_scans
+    return clean_datasinks(workflow, source_file=name_source)

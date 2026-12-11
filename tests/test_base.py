@@ -71,7 +71,7 @@ def test_init_fmripost_template_wf_raw_multi_echo(tmp_path):
         config.execution.bids_dir = raw_dir
         _reset_layout()
 
-        bold_files = collect_bold_files('01')['bold']
+        bold_files = collect_bold_files('01')
         assert bold_files == [str(func_dir / 'sub-01_task-rest_echo-1_bold.nii.gz')]
 
         run_wf = init_single_run_wf(bold_files[0])

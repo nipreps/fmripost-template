@@ -56,7 +56,12 @@ If you use this template to create a new fMRIPost workflow, you will need to:
 1.  Replace all instances of ``fmripost_template`` with the name of your new workflow.
 2.  Replace all instances of ``fMRIPost-template`` with the name of your new workflow.
 3.  Modify the workflows and interfaces to apply your desired processing steps.
-4.  Update the documentation to reflect the new workflow.
+4.  Add the tools your workflow runs to ``pyproject.toml``
+    (Python packages to ``[project] dependencies``,
+    conda packages such as ANTs or FSL to ``[tool.pixi.feature.conda.dependencies]``)
+    or to the ``Dockerfile`` (anything downloaded instead),
+    then regenerate ``pixi.lock`` with ``pixi lock``.
+5.  Update the documentation to reflect the new workflow.
 
 Please also include something like the following in your boilerplate:
 

@@ -12,3 +12,6 @@ fmripost_template.egg-info/**/*
 fmripost_template.egg-info
 .eggs/**/*
 .eggs
+
+# pixi environments
+.pixi/
