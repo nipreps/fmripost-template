@@ -82,6 +82,10 @@ exclude = [
 [tool.hatch.build.targets.wheel]
 packages = ["src/fmripost_template"]
 
+[tool.check-wheel-contents]
+# NOTICE ships twice on purpose: as package data for the CLI banner and as a license file
+ignore = ["W002"]
+
 [tool.pixi.workspace]
 channels = ["conda-forge"]
 platforms = ["linux-64"]
