@@ -2,7 +2,7 @@
 
 [![PyPI - Version](https://img.shields.io/pypi/v/fmripost-template.svg)](https://pypi.org/project/fmripost-template/)
 [![PyPI - Python Version](https://img.shields.io/pypi/pyversions/fmripost-template.svg)](https://pypi.org/project/fmripost-template/)
-[![Documentation](https://readthedocs.org/projects/fmripost-template/badge/?version=latest)](https://fmripost-template.readthedocs.io/latest/)
+[![Documentation](https://readthedocs.org/projects/fmripost-template/badge/?version=latest)](https://fmripost-template.readthedocs.io/en/latest/)
 [![Test Status](https://github.com/nipreps/fmripost-template/actions/workflows/test.yml/badge.svg)](https://github.com/nipreps/fmripost-template/actions/workflows/test.yml)
 [![Codecov](https://codecov.io/gh/nipreps/fmripost-template/branch/main/graph/badge.svg)](https://app.codecov.io/gh/nipreps/fmripost-template)
 [![License](https://img.shields.io/github/license/nipreps/fmripost-template)](https://github.com/nipreps/fmripost-template/blob/main/LICENSE)
@@ -53,7 +53,7 @@ pip install fmripost-template
 ```
 
 The external tools it runs (such as AFNI) must be installed separately.
-See the [installation guide](https://fmripost-template.readthedocs.io/latest/installation.html)
+See the [installation guide](https://fmripost-template.readthedocs.io/en/latest/installation.html)
 for details.
 
 ## Usage
@@ -69,7 +69,7 @@ fmripost-template /data/bids /data/derivatives/fmripost-template participant \
     --derivatives fmriprep=/data/derivatives/fmriprep
 ```
 
-See the [usage notes](https://fmripost-template.readthedocs.io/latest/usage.html)
+See the [usage notes](https://fmripost-template.readthedocs.io/en/latest/usage.html)
 for every option.
 
 ### Creating a new fMRIPost workflow
