@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "fmripost-template"
 description = 'A template tool for postprocessing fMRIPrep derivatives'
-readme = "README.rst"
+readme = "README.md"
 requires-python = ">=3.13"
 license = {file = "LICENSE"}
 keywords = []
@@ -48,7 +48,7 @@ dependencies = [
 dynamic = ["version"]
 
 [project.urls]
-Documentation = "https://github.com/nipreps/fmripost-template#readme"
+Documentation = "https://fmripost-template.readthedocs.io"
 Issues = "https://github.com/nipreps/fmripost-template/issues"
 Source = "https://github.com/nipreps/fmripost-template"
 
@@ -57,6 +57,7 @@ fmripost-template = "fmripost_template.cli.run:main"
 
 [dependency-groups]
 doc = [
+  "myst-parser >= 5.2.0",
   "sphinx >= 9.2",
   "sphinx-argparse >= 0.6.1",
   "sphinx_rtd_theme >= 3.1",
