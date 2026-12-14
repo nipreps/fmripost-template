@@ -31,7 +31,7 @@ nipype_.
 not handled by the Python's packaging system (PyPI):
 
 - AFNI_ (``3dTshift``, for slice-timing correction of the raw BOLD series)
-- `bids-validator <https://github.com/bids-standard/bids-validator>`_ (version 1.14.10)
+- `bids-validator-deno <https://github.com/bids-standard/bids-validator>`_ (version 3.1.1)
 - `svgo <https://github.com/svg/svgo>`_ (version 3), pandoc, and graphviz, for the reports
 
 The development environments in ``pyproject.toml`` (managed with `pixi <https://pixi.sh>`__
