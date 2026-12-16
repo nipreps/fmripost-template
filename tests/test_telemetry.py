@@ -361,6 +361,8 @@ def test_main_debug_pdb(monkeypatch, tmp_path, fake_telemetry):
     fake_sentry, _ = fake_telemetry
     hooks = []
     monkeypatch.setattr(niworkflows.utils.debug, 'setup_exceptionhook', lambda: hooks.append(1))
+    # Before mock_config, so the plugin set outside this test is the one restored
+    monkeypatch.setattr(config.nipype, 'plugin', config.nipype.plugin)
     with mock_config(), _tracking_main(monkeypatch, tmp_path):
         tracking_parse_args = parser.parse_args
 
@@ -369,12 +371,12 @@ def test_main_debug_pdb(monkeypatch, tmp_path, fake_telemetry):
             config.execution.debug = ['pdb']
 
         monkeypatch.setattr(parser, 'parse_args', _parse_args)
-        monkeypatch.setattr(config.nipype, 'plugin', config.nipype.plugin)
         with pytest.raises(SystemExit):
             run.main()
 
+        assert config.nipype.plugin == 'Linear'
+
     assert hooks == [1]
-    assert config.nipype.plugin == 'Linear'
     # Debugging runs are never tracked
     fake_sentry.init.assert_not_called()
 
