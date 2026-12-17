@@ -7158,7 +7158,6 @@ packages:
   - acres
   - codecarbon>=2
   - fmripost @ git+https://github.com/nipreps/fmripost.git@main
-  - fmriprep>=26.0.0rc1
   - matplotlib>=3.10
   - migas>=0.4.0
   - msgspec>=0.19
