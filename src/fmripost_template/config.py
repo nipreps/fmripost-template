@@ -128,13 +128,13 @@ if not any(
         os.getenv('FMRIPREP_DEV', '0').lower() in ('1', 'on', 'true', 'y', 'yes'),
     )
 ):
-    from fmripost_template._warnings import logging
+    from fmripost._warnings import logging
 
     os.environ['PYTHONWARNINGS'] = 'ignore'
 elif os.getenv('FMRIPREP_WARNINGS', '0').lower() in ('1', 'on', 'true', 'y', 'yes'):
     # allow disabling warnings on development versions
     # https://github.com/nipreps/fmripost_template/pull/2080#discussion_r409118765
-    from fmripost_template._warnings import logging
+    from fmripost._warnings import logging
 else:
     import logging
 
@@ -790,7 +790,7 @@ def init_spaces(checkpoint=True):
             [ref for s in spaces.split(' ') if s for ref in Reference.from_string(s)]
         )
 
-    # The cached references are the output spaces (see utils.planning.get_output_spaces)
+    # The cached references are the output spaces (see fmripost.utils.planning.get_output_spaces)
     if checkpoint and not spaces.is_cached():
         spaces.checkpoint()
 

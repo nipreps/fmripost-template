@@ -43,8 +43,8 @@ def _write_skeleton(root):
     """
     import nibabel as nb
     import numpy as np
+    from fmripost.utils.planning import output_entities
 
-    from fmripost_template.utils.planning import output_entities
     from fmripost_template.utils.processing import PROCESSING_SPACE
 
     root = Path(root)

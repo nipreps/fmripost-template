@@ -1,9 +1,9 @@
 """What fMRIPost-template processes.
 
-The modules shared by the fMRIPost pipelines (:mod:`~fmripost_template.utils.collect`,
-:mod:`~fmripost_template.utils.planning`, :mod:`~fmripost_template.utils.fmriprep_records`,
-:mod:`~fmripost_template.interfaces.nipost` and :mod:`~fmripost_template.workflows.resampling`)
-are the same in every pipeline. What differs between pipelines is set here.
+The code shared by the fMRIPost pipelines is in the :mod:`fmripost` package, which
+takes what differs between pipelines as arguments. Those values are set here, and
+passed to it by :mod:`fmripost_template.workflows.runs` and
+:mod:`fmripost_template.workflows.base`.
 """
 
 #: The output reference the pipeline's processing runs in, as a ``(space, spec)`` pair.

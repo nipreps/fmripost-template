@@ -117,12 +117,12 @@ def init_single_subject_wf(subject_id: str):
     subject_id : :obj:`str`
         Subject label for this single-subject workflow.
     """
+    from fmripost.utils.collect import drop_echo
     from niworkflows.engine.workflows import LiterateWorkflow as Workflow
     from niworkflows.interfaces.bids import BIDSInfo
 
     from fmripost_template.interfaces.bids import DerivativesDataSink
     from fmripost_template.interfaces.reportlets import AboutSummary, SubjectSummary
-    from fmripost_template.utils.collect import drop_echo
 
     spaces = config.workflow.spaces
 
@@ -239,18 +239,19 @@ def init_single_run_wf(bold_file):
     """Set up a single-run workflow for fMRIPost-template.
 
     The run's inputs are collected from the fMRIPrep derivatives with *nipost*
-    (:func:`~fmripost_template.utils.collect.collect_run`). Each output space, and the
+    (:func:`fmripost.utils.collect.collect_run`). Each output space, and the
     space fMRIPost-template runs in, is planned
-    (:func:`~fmripost_template.utils.planning.plan_run`): fMRIPrep's preprocessed BOLD
+    (:func:`fmripost.utils.planning.plan_run`): fMRIPrep's preprocessed BOLD
     series is collected when it wrote one, or else it is generated from the raw BOLD
     series, replaying fMRIPrep's processing with *nipost*.
 
     For a multi-echo run in raw+derivatives mode, ``bold_file`` is the raw first echo.
     """
+    from fmripost.utils.collect import collect_run, drop_echo, run_echoes
+    from fmripost.utils.planning import get_output_spaces, plan_run
     from niworkflows.engine.workflows import LiterateWorkflow as Workflow
 
-    from fmripost_template.utils.collect import collect_run, drop_echo, run_echoes
-    from fmripost_template.utils.planning import get_output_spaces, plan_run
+    from fmripost_template.utils import processing
     from fmripost_template.workflows.runs import (
         fmriprep_dirs,
         init_space_buffers,
@@ -272,6 +273,8 @@ def init_single_run_wf(bold_file):
     run_inputs = collect_run(
         bold_file,
         fmriprep_dirs=datasets,
+        processing_space=processing.PROCESSING_SPACE,
+        required_references=processing.REQUIRED_REFERENCES,
         references=output_spaces,
         cifti_density=config.workflow.cifti_output or None,
         filters=config.execution.bids_filters,
@@ -295,6 +298,8 @@ def init_single_run_wf(bold_file):
     plan = plan_run(
         run_inputs,
         output_spaces,
+        processing_space=processing.PROCESSING_SPACE,
+        required_references=processing.REQUIRED_REFERENCES,
         has_raw_bold=has_raw_bold,
         multi_echo=multi_echo,
         force_resample='resample' in (config.workflow.force or ()),
