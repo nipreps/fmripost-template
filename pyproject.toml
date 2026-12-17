@@ -20,7 +20,6 @@ classifiers = [
 dependencies = [
   "acres",
   "codecarbon >= 2",
-  "fmriprep >= 26.0.0rc1",
   "fmripost @ git+https://github.com/nipreps/fmripost.git@main",
   "matplotlib >= 3.10",
   "migas >= 0.4.0",
