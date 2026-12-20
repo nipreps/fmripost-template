@@ -75,11 +75,29 @@ these will be indicated with ``[specifiers]``::
 
   sub-<label>/
     func/
-      sub-<label>_[specifiers]_space-MNI152NLin6Asym_res-2_desc-result_boldmap.nii.gz
+      sub-<label>_[specifiers]_desc-tsnr_boldmap.nii.gz
+      sub-<label>_[specifiers]_space-<label>_desc-tsnr_boldmap.nii.gz
+      sub-<label>_[specifiers]_hemi-[LR]_space-<label>_desc-tsnr_boldmap.shape.gii
+      sub-<label>_[specifiers]_space-fsLR_den-91k_desc-tsnr_boldmap.dscalar.nii
+      sub-<label>_[specifiers]_space-fsLR_den-91k_desc-tsnr_boldmap.json
+
+As an example of a derived map, *fMRIPost-template* writes the temporal signal-to-noise
+ratio (tSNR) of each run's BOLD series, after its non-steady-state volumes,
+in every output space.
+It is computed in the BOLD reference (the ``func`` space), and resampled from there.
 
 **Regularly gridded outputs (images)**.
-Volumetric output spaces labels (``<label>`` above, and in the following) include
-``MNI152NLin6Asym`` (default).
+Volumetric output spaces (``space-<label>`` above) include templates, with their
+``cohort`` and ``res`` entities, ``T1w``, and ``func``, which has no ``space`` entity
+(the default).
+
+**Surfaces**.
+Surface output spaces, such as ``fsnative``, ``fsaverage5`` and ``fsLR:den-32k``,
+are written as a pair of shape GIFTI files, one per hemisphere.
+
+**CIFTI**.
+With ``--cifti-output``, the map is also written as a dense scalar CIFTI file,
+with its metadata in a JSON sidecar.
 
 **Extracted confounding time series**.
 For each :abbr:`BOLD (blood-oxygen level dependent)` run processed with *fMRIPost-template*,

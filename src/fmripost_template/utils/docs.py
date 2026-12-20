@@ -38,7 +38,8 @@ def _write_skeleton(root):
     """Write a minimal fMRIPrep derivatives dataset with one BOLD run of sub-01.
 
     The run's preprocessed BOLD series and brain mask are in the space the pipeline
-    runs in (:data:`~fmripost_template.utils.processing.PROCESSING_SPACE`).
+    runs in (:data:`~fmripost_template.utils.processing.PROCESSING_SPACE`), with
+    the BOLD reference fMRIPrep coregistered.
     The BOLD series is a tiny image: building the workflows reads its header only.
     """
     import nibabel as nb
@@ -70,6 +71,9 @@ def _write_skeleton(root):
     bold.to_filename(func_dir / f'{stem}.nii.gz')
     mask = nb.Nifti1Image(np.ones(bold.shape[:3], dtype=np.uint8), bold.affine)
     mask.to_filename(func_dir / f'{stem.replace("desc-preproc_bold", "desc-brain_mask")}.nii.gz')
+    # The BOLD reference that maps are resampled from
+    boldref = nb.Nifti1Image(np.zeros(bold.shape[:3], dtype=np.float32), bold.affine)
+    boldref.to_filename(func_dir / 'sub-01_task-rest_desc-coreg_boldref.nii.gz')
     (func_dir / f'{stem}.json').write_text(json.dumps({'RepetitionTime': 2.0}))
     columns = ['trans_x', 'trans_y', 'trans_z', 'rot_x', 'rot_y', 'rot_z']
     rows = ['\t'.join(['0'] * len(columns))] * bold.shape[3]
