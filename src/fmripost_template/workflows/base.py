@@ -27,6 +27,8 @@ fMRIPost-template workflows
 .. autofunction:: init_fmripost_template_wf
 .. autofunction:: init_single_subject_wf
 .. autofunction:: init_single_run_wf
+.. autofunction:: init_map_outputs
+.. autofunction:: compute_tsnr
 
 """
 
@@ -34,6 +36,7 @@ import sys
 from copy import deepcopy
 
 import yaml
+from nipype.interfaces import utility as niu
 from nipype.pipeline import engine as pe
 from packaging.version import Version
 
@@ -245,10 +248,14 @@ def init_single_run_wf(bold_file):
     series is collected when it wrote one, or else it is generated from the raw BOLD
     series, replaying fMRIPrep's processing with *nipost*.
 
+    As an example of a derived map, the temporal signal-to-noise ratio (tSNR) of the
+    series in the processing space is written in every output space, surfaces and
+    CIFTI included (:func:`fmripost.workflows.maps.init_map_to_spaces_wf`).
+
     For a multi-echo run in raw+derivatives mode, ``bold_file`` is the raw first echo.
     """
     from fmripost.utils.collect import collect_run, drop_echo, run_echoes
-    from fmripost.utils.planning import get_output_spaces, plan_run
+    from fmripost.utils.planning import get_output_spaces, plan_run, space_kind
     from niworkflows.engine.workflows import LiterateWorkflow as Workflow
 
     from fmripost_template.utils import processing
@@ -258,7 +265,8 @@ def init_single_run_wf(bold_file):
         log_run_inputs,
     )
 
-    output_spaces = get_output_spaces(config.workflow.spaces)
+    output_spaces = get_output_spaces(config.workflow.spaces, allow_surfaces=True)
+    cifti_density = config.workflow.cifti_output or None
     has_raw_bold = bool(config.execution.derivatives)
 
     # Outputs of a multi-echo run describe fMRIPrep's combined series, which has no echo
@@ -276,7 +284,7 @@ def init_single_run_wf(bold_file):
         processing_space=processing.PROCESSING_SPACE,
         required_references=processing.REQUIRED_REFERENCES,
         references=output_spaces,
-        cifti_density=config.workflow.cifti_output or None,
+        cifti_density=cifti_density,
         filters=config.execution.bids_filters,
     )
     log_run_inputs(run_inputs)
@@ -293,11 +301,12 @@ def init_single_run_wf(bold_file):
 
     config.loggers.workflow.info(f'Non-steady-state volumes of {name_source}: {skip_vols}')
 
-    # For every output space and the processing space, collect fMRIPrep's BOLD series,
-    # or generate it from the raw data
+    # For every volumetric output space and the processing space, collect fMRIPrep's
+    # BOLD series, or generate it from the raw data. A pipeline that writes series on
+    # surfaces passes every output space, and cifti_density.
     plan = plan_run(
         run_inputs,
-        output_spaces,
+        [(space, spec) for space, spec in output_spaces if space_kind(space, spec) != 'surface'],
         processing_space=processing.PROCESSING_SPACE,
         required_references=processing.REQUIRED_REFERENCES,
         has_raw_bold=has_raw_bold,
@@ -315,9 +324,173 @@ def init_single_run_wf(bold_file):
     )
 
     # A pipeline adds its processing here: it runs on buffers[plan.processing.key], and
-    # its outputs are written in each space of plan.outputs (buffers[space_plan.key]).
-    # The CIFTI dense time series, when requested with --cifti-output, is
-    # run_inputs.cifti: it is only collected, never generated.
-    del buffers
+    # its series are written in each space of plan.outputs (buffers[space_plan.key]).
+    processing_buffer = buffers[plan.processing.key]
+
+    # Its maps are made in the processing space, and resampled to every output space
+    # from the BOLD reference
+    map_plan = plan_run(
+        run_inputs,
+        output_spaces,
+        processing_space=processing.PROCESSING_SPACE,
+        required_references=processing.REQUIRED_REFERENCES,
+        has_raw_bold=has_raw_bold,
+        cifti_density=cifti_density,
+        from_boldref=True,
+    )
+    if not map_plan.outputs:
+        return clean_datasinks(workflow, source_file=name_source)
+
+    tsnr = pe.Node(
+        niu.Function(
+            function=compute_tsnr,
+            input_names=['in_file', 'skip_vols'],
+            output_names=['out_file'],
+        ),
+        name='tsnr',
+    )
+    tsnr.inputs.skip_vols = skip_vols
+    workflow.connect([(processing_buffer, tsnr, [('bold', 'in_file')])])
+    init_map_outputs(
+        workflow,
+        map_node=tsnr,
+        map_field='out_file',
+        run_plan=map_plan,
+        run_inputs=run_inputs,
+        name_source=name_source,
+        desc='tsnr',
+        suffix='boldmap',
+        data='tSNR map',
+    )
 
     return clean_datasinks(workflow, source_file=name_source)
+
+
+def init_map_outputs(
+    workflow,
+    *,
+    map_node,
+    map_field,
+    run_plan,
+    run_inputs,
+    name_source,
+    desc,
+    suffix,
+    data,
+):
+    """Write a continuous map, in the processing space, in every output space of a run.
+
+    The map is resampled to every output space (and sampled to surfaces and CIFTI) by
+    :func:`fmripost.workflows.maps.init_map_to_spaces_wf`, and written with one
+    :class:`~fmripost_template.interfaces.bids.DerivativesDataSink` per space.
+
+    Parameters
+    ----------
+    workflow
+        The run's workflow, which the nodes are added to.
+    map_node, map_field
+        The node and field the map, in the BOLD reference, comes from.
+    run_plan
+        The run's output spaces, planned with ``plan_run(..., from_boldref=True)``.
+    run_inputs
+        The run's collected derivatives.
+    name_source
+        The file the outputs are named after.
+    desc, suffix
+        The outputs' ``desc`` entity and suffix.
+    data
+        What the map is, for the methods text.
+    """
+    from fmripost.workflows.maps import init_map_to_spaces_wf, map_output_plans
+    from fmripost.workflows.runs import space_slug
+
+    from fmripost_template.interfaces.bids import DerivativesDataSink
+
+    map_wf = init_map_to_spaces_wf(
+        run_plan=run_plan,
+        run_inputs=run_inputs,
+        order=1,
+        output_dtype='float32',
+        data=data,
+        omp_nthreads=config.nipype.omp_nthreads,
+        name=f'map_{desc}_wf',
+    )
+    workflow.connect([(map_node, map_wf, [(map_field, 'inputnode.in_file')])])
+    workflow.__desc__ += map_wf.__desc__
+    map_wf.__desc__ = None
+
+    for plan in map_output_plans(run_plan, labels=False):
+        slug = space_slug(plan)
+        entities = dict(plan.entities)
+        if plan.kind == 'surface':
+            entities['hemi'] = ['L', 'R']
+
+        ds_map = pe.Node(
+            DerivativesDataSink(
+                source_file=name_source,
+                dismiss_entities=('echo', 'part'),
+                desc=desc,
+                suffix=suffix,
+                **entities,
+            ),
+            name=f'ds_{desc}_{slug}',
+            run_without_submitting=True,
+        )
+        workflow.connect([(map_wf, ds_map, [(f'outputnode.{slug}', 'in_file')])])
+        if plan.kind == 'cifti':
+            workflow.connect([
+                (map_wf, ds_map, [((f'outputnode.{slug}_metadata', _read_json), 'meta_dict')]),
+            ])  # fmt:skip
+
+    return map_wf
+
+
+def compute_tsnr(in_file, skip_vols=0):
+    """Compute the temporal signal-to-noise ratio of a BOLD series.
+
+    The tSNR is the temporal mean of each voxel divided by its temporal standard
+    deviation, after the first ``skip_vols`` (non-steady-state) volumes. It is 0
+    where the standard deviation is 0.
+
+    Parameters
+    ----------
+    in_file : str
+        The 4D BOLD series.
+    skip_vols : int
+        Number of volumes to drop from the start of the series.
+
+    Returns
+    -------
+    out_file : str
+        The 3D tSNR map, as ``float32``, in the working directory.
+    """
+    import os
+
+    import nibabel as nb
+    import numpy as np
+
+    img = nb.load(in_file)
+    if img.ndim != 4 or img.shape[3] - skip_vols < 2:
+        raise ValueError(
+            f'The tSNR needs at least 2 volumes after the {skip_vols} non-steady-state '
+            f'volumes, but {in_file} has shape {img.shape}.'
+        )
+
+    data = np.asanyarray(img.dataobj, dtype=np.float32)[..., skip_vols:]
+    mean = data.mean(axis=3)
+    std = data.std(axis=3)
+    tsnr = np.zeros_like(mean)
+    np.divide(mean, std, out=tsnr, where=std > 0)
+
+    out_img = nb.Nifti1Image(tsnr, img.affine, img.header)
+    out_img.set_data_dtype(np.float32)
+    out_file = os.path.abspath('tsnr.nii.gz')
+    out_img.to_filename(out_file)
+    return out_file
+
+
+def _read_json(in_file):
+    from json import loads
+    from pathlib import Path
+
+    return loads(Path(in_file).read_text())
