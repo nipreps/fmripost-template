@@ -337,6 +337,7 @@ def init_single_run_wf(bold_file):
         has_raw_bold=has_raw_bold,
         cifti_density=cifti_density,
         from_boldref=True,
+        ignore_goodvoxels='goodvoxels' in (config.workflow.ignore or ()),
     )
     if not map_plan.outputs:
         return clean_datasinks(workflow, source_file=name_source)

@@ -197,3 +197,24 @@ def test_init_fmripost_template_wf_raw_multi_echo(tmp_path):
 
         workflow = init_fmripost_template_wf()
         assert workflow.get_node('sub_01_wf') is not None
+
+
+@pytest.mark.parametrize('ignore', [[], ['goodvoxels']])
+def test_ignore_goodvoxels(monkeypatch, ignore):
+    """--ignore goodvoxels reaches the plan of the maps."""
+    from fmripost.utils import planning
+
+    plan_run = planning.plan_run
+    ignored = []
+
+    def _plan_run(*args, **kwargs):
+        ignored.append(kwargs.get('ignore_goodvoxels', False))
+        return plan_run(*args, **kwargs)
+
+    monkeypatch.setattr(planning, 'plan_run', _plan_run)
+    with mock_config():
+        monkeypatch.setattr(config.workflow, 'ignore', ignore)
+        init_single_run_wf(collect_bold_files('01')[0])
+
+    # The first plan has no surfaces
+    assert ignored == [False, bool(ignore)]
