@@ -96,3 +96,30 @@ def test_cifti_map_names(tmp_path):
     assert out_files == [f'{stem}.dscalar.nii']
     sidecar = tmp_path / 'out' / f'{stem}.json'
     assert json.loads(sidecar.read_text())['Density'] == '91k'
+
+
+@pytest.mark.parametrize(
+    ('suffix', 'extension'),
+    [('boldmap', 'nii.gz'), ('timeseries', 'tsv')],
+)
+def test_output_names_keep_run_entities(suffix, extension):
+    """Runs that differ in one entity have different output names."""
+    from bids.layout.writing import build_path
+
+    entities = {
+        'subject': '01',
+        'task': 'rest',
+        'acquisition': 'a',
+        'ceagent': 'b',
+        'reconstruction': 'c',
+        'direction': 'AP',
+        'run': 1,
+        'part': 'mag',
+        'chunk': 2,
+        'suffix': suffix,
+        'extension': extension,
+    }
+    assert build_path(entities, DerivativesDataSink._file_patterns) == (
+        'sub-01/func/sub-01_task-rest_acq-a_ce-b_rec-c_dir-AP_run-1_part-mag_chunk-2'
+        f'_{suffix}.{extension}'
+    )
