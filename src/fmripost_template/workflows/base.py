@@ -36,6 +36,7 @@ import sys
 from copy import deepcopy
 
 import yaml
+from fmripost.workflows.runs import estimate_datasink_mem_gb
 from nipype.interfaces import utility as niu
 from nipype.pipeline import engine as pe
 from packaging.version import Version
@@ -205,7 +206,7 @@ It is released under the
             datatype='figures',
         ),
         name='ds_report_summary',
-        run_without_submitting=True,
+        mem_gb=estimate_datasink_mem_gb(),
     )
     workflow.connect([(summary, ds_report_summary, [('out_report', 'in_file')])])
 
@@ -217,7 +218,7 @@ It is released under the
             datatype='figures',
         ),
         name='ds_report_about',
-        run_without_submitting=True,
+        mem_gb=estimate_datasink_mem_gb(),
     )
     workflow.connect([(about, ds_report_about, [('out_report', 'in_file')])])
 
@@ -435,7 +436,7 @@ def init_map_outputs(
                 **entities,
             ),
             name=f'ds_{desc}_{slug}',
-            run_without_submitting=True,
+            mem_gb=estimate_datasink_mem_gb(),
         )
         workflow.connect([(map_wf, ds_map, [(f'outputnode.{slug}', 'in_file')])])
         if plan.kind == 'cifti':
