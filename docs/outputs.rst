@@ -94,6 +94,8 @@ Volumetric output spaces (``space-<label>`` above) include templates, with their
 **Surfaces**.
 Surface output spaces, such as ``fsnative``, ``fsaverage5`` and ``fsLR:den-32k``,
 are written as a pair of shape GIFTI files, one per hemisphere.
+*fMRIPrep*'s good-voxels mask is used if it wrote one (with ``--project-goodvoxels``),
+unless ``--ignore goodvoxels`` is given; it is never computed.
 
 **CIFTI**.
 With ``--cifti-output``, the map is also written as a dense scalar CIFTI file,
