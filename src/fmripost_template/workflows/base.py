@@ -161,9 +161,13 @@ It is released under the
     # Make sure we always go through these two checks
     if not bold_files:
         task_id = config.execution.task_id
+        sessions = config.execution.session_label
+        echo_idx = config.execution.echo_idx
         raise RuntimeError(
-            f'No BOLD images found for participant {subject_id} and '
-            f'task {task_id if task_id else "<all>"}. '
+            f'No BOLD images found for participant {subject_id}, '
+            f'session {", ".join(sessions) if sessions else "<all>"}, '
+            f'task {task_id if task_id else "<all>"} and '
+            f'echo {"<all>" if echo_idx is None else echo_idx}. '
             'All workflows require BOLD images. '
             f'Please check your BIDS filters: {config.execution.bids_filters}.'
         )
@@ -271,8 +275,10 @@ def init_single_run_wf(bold_file):
     has_raw_bold = bool(config.execution.derivatives)
 
     # Outputs of a multi-echo run describe fMRIPrep's combined series, which has no echo
-    name_source = drop_echo(bold_file)
-    multi_echo = has_raw_bold and len(run_echoes(bold_file)) > 1
+    # entity, unless one echo is processed on its own (--echo-idx)
+    echo_idx = config.execution.echo_idx
+    name_source = drop_echo(bold_file) if echo_idx is None else str(bold_file)
+    multi_echo = echo_idx is None and has_raw_bold and len(run_echoes(bold_file)) > 1
 
     workflow = Workflow(name=_get_wf_name(name_source, 'single_run'))
     workflow.__desc__ = ''
@@ -287,6 +293,7 @@ def init_single_run_wf(bold_file):
         references=output_spaces,
         cifti_density=cifti_density,
         filters=config.execution.bids_filters,
+        echo_idx=echo_idx,
     )
     log_run_inputs(run_inputs)
 
@@ -430,7 +437,7 @@ def init_map_outputs(
         ds_map = pe.Node(
             DerivativesDataSink(
                 source_file=name_source,
-                dismiss_entities=('echo', 'part'),
+                dismiss_entities=('part',),
                 desc=desc,
                 suffix=suffix,
                 **entities,
